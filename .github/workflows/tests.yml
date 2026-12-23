@@ -1,7 +1,12 @@
 name: Regression tests
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -11,6 +16,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements.txt
-      - run: python -m pytest -q
+      - run: python -m pip install -r requirements.txt ruff bandit
+      - run: python -m compileall -q app tests
+      - run: ruff check .
+      - run: bandit -r app/
+      - run: python -m pytest -v
+      - run: docker compose config -q
       - run: docker build -t local-ci-test .

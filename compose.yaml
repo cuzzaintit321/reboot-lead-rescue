@@ -2,15 +2,27 @@ services:
   web:
     build: .
     restart: unless-stopped
-    env_file: .env
+    init: true
+    env_file:
+      - path: .env
+        required: false
     ports:
       - "127.0.0.1:8135:8135"
     volumes:
       - lead_rescue_data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8135/health', timeout=3)"]
       interval: 30s
       timeout: 5s
+      start_period: 10s
       retries: 3
+
 volumes:
   lead_rescue_data:
