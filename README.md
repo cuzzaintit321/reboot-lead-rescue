@@ -8,6 +8,17 @@ A runnable missed-call lead capture and review-request **MVP**. Includes a respo
 
 **Scope note:** This is an MVP, not a complete billing or AI receptionist platform. Subscriptions, AI triage, automatic delayed reminders, multi-user team management per business, recording retrieval, and delivery-status callbacks are out of scope in the current release.
 
+## Engineering overview
+
+An event-driven lead capture workflow using authenticated webhooks, tenant-scoped records and server-rendered management screens. Simulated SMS, consent/opt-out handling and real Twilio delivery are explicitly separated; operator configuration and provider testing are required for live messaging.
+
+**Source map**
+
+- [`app`](app) — FastAPI application.
+- [`compose.yaml`](compose.yaml) — Deployment configuration.
+- [`docs`](docs) — Architecture and policies.
+- [`tests`](tests) — Regression suite.
+
 ## Architecture
 
 Lead Rescue is a single-service FastAPI application backed by SQLAlchemy (SQLite with WAL mode by default, or PostgreSQL for production) and server-rendered Jinja2 HTML templates with zero client-side JavaScript (`script-src 'none'`).
