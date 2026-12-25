@@ -55,6 +55,61 @@ def _extract_csrf(html_body: str) -> str:
     return match.group(1)
 
 
+def test_public_signup_is_fail_closed_and_creates_tenant_isolation(tmp_path, monkeypatch):
+    main = _reload_app(monkeypatch, tmp_path)
+    with TestClient(main.app) as client:
+        assert client.get("/signup").status_code == 404
+
+    main = _reload_app(monkeypatch, tmp_path, ENABLE_PUBLIC_SIGNUP="true")
+    with TestClient(main.app) as client:
+        signup_page = client.get("/signup")
+        assert signup_page.status_code == 200
+        token = _extract_csrf(signup_page.text)
+
+        create = client.post(
+            "/signup",
+            data={
+                "token": token,
+                "business_name": "North Wind HVAC",
+                "email": "Owner@Northwind.example",
+                "password": "a-unique-owner-passphrase",
+            },
+            follow_redirects=False,
+        )
+        assert create.status_code == 303
+        assert client.get("/").status_code == 200
+
+        with main.SessionFactory() as db:
+            user = db.scalar(
+                main.select(main.User).where(main.User.email == "owner@northwind.example")
+            )
+            business = db.scalar(
+                main.select(main.Business).where(main.Business.id == user.business_id)
+            )
+            assert business is not None
+            assert business.slug == "north-wind-hvac"
+            other_lead = main.Lead(
+                business_id=business.id,
+                phone="+13215550999",
+                name="North Wind Only",
+            )
+            db.add(other_lead)
+            db.commit()
+
+        assert "North Wind Only" in client.get("/").text
+
+        duplicate = client.post(
+            "/signup",
+            data={
+                "token": token,
+                "business_name": "Another Name",
+                "email": "owner@northwind.example",
+                "password": "another-unique-passphrase",
+            },
+        )
+        assert duplicate.status_code in {400, 403}
+
+
 def test_demo_flow(tmp_path, monkeypatch):
     main = _reload_app(monkeypatch, tmp_path)
     with TestClient(main.app) as client:

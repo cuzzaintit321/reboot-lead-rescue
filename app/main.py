@@ -13,6 +13,7 @@ import re
 import secrets
 import threading
 import time
+import unicodedata
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -152,6 +153,7 @@ class Settings:
     cookie_secure: bool
     session_max_age: int
     cors_origins: tuple[str, ...]
+    enable_public_signup: bool
 
 
 def load_settings() -> Settings:
@@ -190,6 +192,7 @@ def load_settings() -> Settings:
     cors_origins = tuple(origin.strip() for origin in raw_cors.split(",") if origin.strip())
     if "*" in cors_origins:
         raise RuntimeError("Wildcard CORS_ORIGINS='*' is not permitted")
+    enable_public_signup = bool(_parse_bool_env("ENABLE_PUBLIC_SIGNUP", default=False))
 
     app_secret = resolve_app_secret(app_env, os.getenv("APP_SECRET", ""))
 
@@ -222,6 +225,7 @@ def load_settings() -> Settings:
         cookie_secure=cookie_secure,
         session_max_age=session_max_age,
         cors_origins=cors_origins,
+        enable_public_signup=enable_public_signup,
     )
 
 
@@ -236,6 +240,7 @@ TWILIO_TOKEN = SETTINGS.twilio_token
 TWILIO_NUMBER = SETTINGS.twilio_number
 REQUIRE_TWILIO_SIGNATURE = SETTINGS.require_twilio_signature
 COOKIE_SECURE = SETTINGS.cookie_secure
+ENABLE_PUBLIC_SIGNUP = SETTINGS.enable_public_signup
 
 
 class Base(DeclarativeBase):
@@ -521,7 +526,13 @@ def page(request: Request, template: str, **kwargs):
     return templates.TemplateResponse(
         request,
         template,
-        {"request": request, "mode": SMS_MODE, "public_base_url": PUBLIC_BASE_URL, **kwargs},
+        {
+            "request": request,
+            "mode": SMS_MODE,
+            "public_base_url": PUBLIC_BASE_URL,
+            "enable_public_signup": ENABLE_PUBLIC_SIGNUP,
+            **kwargs,
+        },
     )
 
 
@@ -753,6 +764,74 @@ def login(
         )
 
     login_throttle.clear(client_ip, normalized_email)
+    request.session.clear()
+    request.session["uid"] = user.id
+    request.session["csrf"] = secrets.token_urlsafe(32)
+    return redirect("/")
+
+
+def signup_slug(name: str) -> str:
+    normalized = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", normalized.lower()).strip("-")
+    return (slug or "business")[:80]
+
+
+@app.get("/signup", response_class=HTMLResponse)
+def signup_view(request: Request):
+    if not ENABLE_PUBLIC_SIGNUP:
+        raise HTTPException(404)
+    if "csrf" not in request.session:
+        request.session["csrf"] = secrets.token_urlsafe(32)
+    return page(request, "signup.html", error=None, token=request.session["csrf"])
+
+
+@app.post("/signup")
+def signup(
+    request: Request,
+    db: DbSession,
+    business_name: str = Form(...),
+    email: str = Form(...),
+    password: str = Form(...),
+    token: str = Form(...),
+):
+    if not ENABLE_PUBLIC_SIGNUP:
+        raise HTTPException(404)
+    csrf(request, token)
+
+    cleaned_name = business_name.strip()
+    normalized_email = email.strip().lower()
+    if not cleaned_name or len(cleaned_name) > 160:
+        raise HTTPException(400, "Enter a valid business name")
+    if "@" not in normalized_email or "." not in normalized_email.split("@", 1)[-1]:
+        raise HTTPException(400, "Enter a valid email address")
+    if len(password) < 12 or is_predictable_value(password):
+        raise HTTPException(400, "Password must be at least 12 characters and not a placeholder")
+    if db.scalar(select(User.id).where(User.email == normalized_email)):
+        raise HTTPException(400, "An account already exists for this email")
+
+    base_slug = signup_slug(cleaned_name)
+    slug = base_slug
+    suffix = 2
+    while db.scalar(select(Business.id).where(Business.slug == slug)):
+        suffix_text = f"-{suffix}"
+        slug = (base_slug[: 80 - len(suffix_text)] + suffix_text)
+        suffix += 1
+
+    business = Business(name=cleaned_name, slug=slug)
+    db.add(business)
+    db.flush()
+    user = User(
+        business_id=business.id,
+        email=normalized_email,
+        password_hash=hash_password(password),
+    )
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(400, "Unable to create account") from exc
+
     request.session.clear()
     request.session["uid"] = user.id
     request.session["csrf"] = secrets.token_urlsafe(32)
