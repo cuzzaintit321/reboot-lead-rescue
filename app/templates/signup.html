@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Create account · Lead Rescue</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="login-body">
+  <div class="login-card">
+    <div class="logo big">↗</div>
+    <div class="eyebrow">REBOOT SYNDICATE</div>
+    <h1>Create your account.</h1>
+    <p>Start a separate workspace for your business.</p>
+    {% if error %}<div class="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/signup">
+      <input type="hidden" name="token" value="{{ token }}">
+      <label>Business name<input name="business_name" maxlength="160" autocomplete="organization" required></label>
+      <label>Email address<input name="email" type="email" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" minlength="12" autocomplete="new-password" required></label>
+      <button class="btn primary wide">Create account →</button>
+    </form>
+    <p><a class="link" href="/login">Already have an account? Sign in.</a></p>
+  </div>
+</body>
+</html>

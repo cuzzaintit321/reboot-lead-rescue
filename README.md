@@ -65,6 +65,7 @@ uvicorn app.main:app --reload --port 8135
 | `COOKIE_SECURE` | `true` in prod / `false` in dev | Marks session cookie `Secure` and emits HSTS. Must be `true` when `SMS_MODE=live`. |
 | `SESSION_MAX_AGE` | `43200` | Signed session cookie lifetime in seconds (minimum `300`). |
 | `CORS_ORIGINS` | *(empty)* | Optional comma-separated allowed origins (same-origin only when empty; `*` rejected). |
+| `ENABLE_PUBLIC_SIGNUP` | `false` | Enables public business account creation at `/signup`; keep disabled until legal, moderation, and abuse controls are approved. |
 | `SMS_MODE` | `demo` | `demo` logs simulated SMS without network calls; `live` sends via Twilio REST API. |
 | `TWILIO_ACCOUNT_SID` | *(empty)* | Twilio Account SID (`AC` + 32 hex chars; required in `live` mode). |
 | `TWILIO_AUTH_TOKEN` | *(empty)* | Twilio Auth Token used for API auth and `X-Twilio-Signature` HMAC verification. |
